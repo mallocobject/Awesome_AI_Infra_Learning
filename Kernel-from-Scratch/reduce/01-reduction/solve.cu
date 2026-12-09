@@ -15,7 +15,7 @@ __global__ void reduce_sum(const float *input, float *output, int N) {
         sum += input[i];
     }
 
-    float total = block_sum(sum);
+    float total = reduce::block_sum(sum);
 
     if (tid == 0) {
         atomicAdd(output, total);

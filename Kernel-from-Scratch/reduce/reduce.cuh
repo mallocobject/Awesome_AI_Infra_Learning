@@ -1,60 +1,71 @@
 #pragma once
+
 #include <cmath>
-#include <cuda_runtime.h>
+#include <cstddef>
 #include <functional>
 #include <math_constants.h>
+#include <type_traits>
 #include <utility>
-
-namespace reduce_detail {
-template <typename F>
-__device__ __forceinline__ float warp_reduce(float value, F func) {
+namespace reduce {
+namespace detail {
+template <typename Callable>
+    requires std::is_invocable_r_v<float, Callable, float, float>
+__device__ __forceinline__ auto warp_reduce(float value, Callable &&fn)
+    -> float {
 #pragma unroll
     for (int offset = 16; offset > 0; offset >>= 1) {
-        value = func(value, __shfl_xor_sync(0xffffffffu, value, offset));
+        value = std::invoke(std::forward<Callable>(fn),
+                            value,
+                            __shfl_xor_sync(0xffffffffu, value, offset));
     }
+
     return value;
 }
 
-template <typename F>
-__device__ __forceinline__ float
-block_reduce(float value, float identity, F func) {
-    __shared__ float warp_totals[32];
-    __shared__ float block_total;
+template <typename Callable>
+    requires std::is_invocable_r_v<float, Callable, float, float>
+__device__ __forceinline__ auto
+block_reduce(float value, float identity, Callable &&fn) -> float {
+    __shared__ float total_warps[32];
+    __shared__ float total_block;
 
-    value = warp_reduce(value, func);
+    value = warp_reduce(value, std::forward<Callable>(fn));
+
     if (blockDim.x == 32) {
         return value;
     }
 
-    const int lane = threadIdx.x % 32;
-    const int warp = threadIdx.x / 32;
+    size_t lane = threadIdx.x % 32;
+    size_t warp = threadIdx.x / 32;
+
     if (lane == 0) {
-        warp_totals[warp] = value;
+        total_warps[warp] = value;
     }
+
     __syncthreads();
 
     if (warp == 0) {
-        const float partial =
-            (lane < blockDim.x / 32) ? warp_totals[lane] : identity;
-        const float total = warp_reduce(partial, func);
+        value = (lane < blockDim.x / 32) ? total_warps[lane] : identity;
+        value = warp_reduce(value, std::forward<Callable>(fn));
         if (lane == 0) {
-            block_total = total;
+            total_block = value;
         }
     }
+
     __syncthreads();
 
-    return block_total;
+    return total_block;
+}
+} // namespace detail
+
+__device__ __forceinline__ auto block_sum(float value) -> float {
+    return detail::block_reduce(
+        value, 0.f, [](float a, float b) { return a + b; });
 }
 
-} // namespace reduce_detail
-
-// Every thread receives the FP32 block result.
-__device__ __forceinline__ float block_sum(float value) {
-    return reduce_detail::block_reduce(
-        value, 0.0f, [](float a, float b) { return a + b; });
-}
-
-__device__ __forceinline__ float block_max(float value) {
-    return reduce_detail::block_reduce(
+__device__ __forceinline__ auto block_max(float value) -> float {
+    return detail::block_reduce(
         value, -CUDART_INF_F, [](float a, float b) { return fmaxf(a, b); });
 }
+
+} // namespace reduce
