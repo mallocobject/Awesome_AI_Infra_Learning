@@ -35,4 +35,10 @@ predictions=[1,3]，targets=[0,1]，mse=2.5。
 
 **PyTorch 对照：** `torch.nn.functional.mse_loss(predictions, targets)`
 
-**前置练习：** [reduce/01-reduction](../01-reduction/README.md)
+## 面试写法
+
+沿用全局求和的 grid-stride loop。每个元素读入后直接做 `diff = prediction - target`，并把平方差累加到寄存器。块内求和后只需做一次除法，每个 block 向全局输出提交一次结果。
+
+这一题的主要收益来自融合。两组输入各读一次，平方差在寄存器中消费。继续优化时，可以对齐后尝试向量化加载，并用大输入实测显存吞吐。
+
+前置练习见 [Reduction](../01-reduction/README.md)。

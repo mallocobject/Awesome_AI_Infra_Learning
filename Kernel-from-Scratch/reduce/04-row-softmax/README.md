@@ -2,9 +2,9 @@
 
 **来源：** 面试扩展练习；形状、接口和边界行为由本题明确约定。
 
-**练习层级：** 基础
+**练习层级：** 一维 Softmax 的面试追问
 
-每行独立归一化，不同于已有的整条一维向量 Softmax。
+将一维 Softmax 应用于矩阵的每一行。每行分别计算最大值和指数和。
 
 $$
 m_i=\max_jX_{ij},\qquad Y_{ij}=\frac{\exp(X_{ij}-m_i)}{\sum_k\exp(X_{ik}-m_i)}
@@ -35,4 +35,10 @@ M,N≥1，输入有限。每行独立使用减最大值的稳定计算。
 
 **PyTorch 对照：** `torch.softmax(input, dim=1)`
 
-**前置练习：** [reduce/05-row-reduction](../05-row-reduction/README.md) → [reduce/02-softmax](../02-softmax/README.md)
+## 面试写法
+
+用 `blockIdx.x` 选行，一个 block 完成该行的三步计算。先求最大值，再求减最大值后的指数和，最后归一化写回。每线程按 `blockDim.x` 跨列，同一轮的相邻线程读相邻地址。
+
+这道追问考的是如何把归约范围限定在一行。公式和一维 Softmax 相同，变化在于行索引和 block 的分工。这个版本读输入三遍。行能放进寄存器时，可以缓存局部值，将输入读取减为一遍。
+
+前置练习见 [Row Reduction](../03-row-reduction/README.md) 和 [Softmax](../02-softmax/README.md)。 [融合 Softmax 访存分析](https://triton-lang.org/main/getting-started/tutorials/02-fused-softmax.html)

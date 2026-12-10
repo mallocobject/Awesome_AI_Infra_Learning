@@ -23,7 +23,7 @@ __global__ void reduce_sum(const float *input, float *output, int N) {
 }
 
 void solve(const float *input, float *output, int N) {
-    const int blocks = std::min((N + THREADS - 1) / THREADS, MAX_BLOCKS);
-    cudaMemset(output, 0, sizeof(float));
+    const int blocks = std::min(reduce::ceil(N, THREADS), MAX_BLOCKS);
+    cudaMemsetAsync(output, 0, sizeof(float));
     reduce_sum<<<blocks, THREADS>>>(input, output, N);
 }

@@ -35,3 +35,11 @@ void solve(const float* logits, const int* true_labels, float* loss, int N, int 
 1≤N≤10000，2≤C≤1000，logits∈[-10,10]。标签上界必须严格小于 C。
 
 **PyTorch 对照：** `torch.nn.functional.cross_entropy(logits, true_labels.long(), reduction='mean')`
+
+## 面试写法
+
+每行用减最大值的方式求 `exp_sum`，再用 `(maximum - logits[label]) + log(exp_sum)` 得到行损失。直接读取正确类别的分数，融合行统计和标签读取，只写最终损失。
+
+一个 block 可以按步长处理多行。线程 0 累加这些行的损失，最后除以样本数，每个 block 只提交一次结果。多个 block 竞争一个标量时，通过原子加合并。
+
+前置练习见 [Row Softmax](../04-row-softmax/README.md)。
